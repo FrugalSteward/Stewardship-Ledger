@@ -1,0 +1,6 @@
+{
+  "name": "Stewardship Ledger",
+  "description": "Local church offering counting, donor tracking, and IRS-compliant year-end PDF statement generator.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

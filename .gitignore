@@ -1,0 +1,19 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+
+# Local single-file databases, advisory locks, and machine-local pointers
+data/*.db
+data/*.db-*
+data/*.active
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.active
+.stewardship-config.json

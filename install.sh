@@ -4,6 +4,11 @@ set -euo pipefail
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$APP_DIR"
 
+if [ "$(uname -s)" = "Darwin" ]; then
+  chmod +x "$APP_DIR/install-mac.sh"
+  exec "$APP_DIR/install-mac.sh"
+fi
+
 echo "=== Installing Stewardship Ledger for Linux Mint / Ubuntu ==="
 
 # 1. Ensure Node.js 20+ and build tools are available

@@ -208,6 +208,10 @@ class DbManager {
     ];
 
     const cloudNames = [
+      'MEGA',
+      'MEGAsync',
+      'Mega',
+      'MEGA Downloads',
       'Dropbox',
       'Nextcloud',
       'Google Drive',
@@ -226,6 +230,35 @@ class DbManager {
         }
       } catch {
         // Skip inaccessible directory
+      }
+    }
+
+    // macOS CloudStorage (File Provider) & iCloud Drive discovery
+    if (process.platform === 'darwin') {
+      const iCloudPath = path.join(home, 'Library', 'Mobile Documents', 'com~apple~CloudDocs');
+      try {
+        if (fs.existsSync(iCloudPath) && fs.statSync(iCloudPath).isDirectory()) {
+          candidates.push({ label: 'iCloud Drive', path: iCloudPath });
+        }
+      } catch {
+        // Skip inaccessible iCloud Drive
+      }
+
+      const cloudStorageDir = path.join(home, 'Library', 'CloudStorage');
+      try {
+        if (fs.existsSync(cloudStorageDir) && fs.statSync(cloudStorageDir).isDirectory()) {
+          const entries = fs.readdirSync(cloudStorageDir, { withFileTypes: true });
+          for (const entry of entries) {
+            if (entry.isDirectory() && !entry.name.startsWith('.')) {
+              candidates.push({
+                label: entry.name.replace(/[-_]+/g, ' '),
+                path: path.join(cloudStorageDir, entry.name),
+              });
+            }
+          }
+        }
+      } catch {
+        // Skip inaccessible CloudStorage
       }
     }
 

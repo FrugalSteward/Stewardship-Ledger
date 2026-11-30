@@ -15,15 +15,11 @@ A simple, easy-to-read church offering counting, donor address tracking, and IRS
 
 ## Easy Installation on Linux Mint & Ubuntu
 
-## Easy Installation on Linux Mint & Ubuntu
-
 1. Clone and install:
    ```bash
    git clone https://github.com/FrugalSteward/Stewardship-Ledger.git stewardship-ledger && cd stewardship-ledger && chmod +x install.sh && ./install.sh
    
 2. Open **Stewardship Ledger** from your **Applications → Office** menu (or double-click the Desktop shortcut).
-
-## Easy Installation on macOS
 
 ## Easy Installation on macOS
 

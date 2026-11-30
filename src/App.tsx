@@ -66,6 +66,16 @@ export default function App() {
     void fetchDbStatus();
   }, [fetchDbStatus]);
 
+  useEffect(() => {
+    const stream = new EventSource('/api/session/stream');
+    const closeStream = () => stream.close();
+    window.addEventListener('pagehide', closeStream);
+    return () => {
+      window.removeEventListener('pagehide', closeStream);
+      stream.close();
+    };
+  }, []);
+
   const handleSwitchDatabase = async () => {
     try {
       const next = await apiRequest<DatabaseStatusResponse>('/api/db/close', {

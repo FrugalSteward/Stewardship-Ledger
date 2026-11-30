@@ -91,6 +91,8 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" <<'EOF'
   <string>1</string>
   <key>LSMinimumSystemVersion</key>
   <string>11.0</string>
+  <key>LSUIElement</key>
+  <true/>
   <key>NSHighResolutionCapable</key>
   <true/>
 </dict>
@@ -122,9 +124,23 @@ if [ -f "$PNG_SOURCE" ] && command -v sips >/dev/null 2>&1 && command -v iconuti
   rm -rf "$(dirname "$ICONSET_DIR")"
 fi
 
-# Clear quarantine/refresh LaunchServices if available
+# Stop any stuck session from an earlier install and refresh LaunchServices cache
+pkill -TERM -f "${APP_DIR}/run-stewardship.sh" 2>/dev/null || true
+pkill -TERM -f "user-data-dir=${HOME}/.config/stewardship-ledger/browser-profile" 2>/dev/null || true
+if [ -f "${HOME}/.config/stewardship-ledger/server.pid" ]; then
+  OLD_PID="$(cat "${HOME}/.config/stewardship-ledger/server.pid" 2>/dev/null || true)"
+  if [ -n "$OLD_PID" ]; then
+    kill -TERM "$OLD_PID" 2>/dev/null || true
+  fi
+  rm -f "${HOME}/.config/stewardship-ledger/server.pid" "${HOME}/.config/stewardship-ledger/server.port"
+fi
+
 if command -v xattr >/dev/null 2>&1; then
   xattr -dr com.apple.quarantine "$APP_BUNDLE" 2>/dev/null || true
+fi
+LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+if [ -x "$LSREGISTER" ]; then
+  "$LSREGISTER" -f "$APP_BUNDLE" >/dev/null 2>&1 || true
 fi
 
 echo ""

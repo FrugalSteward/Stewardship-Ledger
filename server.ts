@@ -9,6 +9,7 @@ import { createApiRouter } from './src/server/routes.ts';
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
 const isProd = process.env.NODE_ENV === 'production';
+const autoExitOnWindowClose = process.env.STEWARDSHIP_AUTO_EXIT === '1';
 
 async function startServer() {
   const app = express();
@@ -22,6 +23,62 @@ async function startServer() {
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
+  });
+
+  let activeSessions = 0;
+  let hasEverConnected = false;
+  let idleShutdownTimer: ReturnType<typeof setTimeout> | null = null;
+  let startupWatchdogTimer: ReturnType<typeof setTimeout> | null = null;
+  let triggerShutdown: (() => void) | null = null;
+
+  if (autoExitOnWindowClose) {
+    startupWatchdogTimer = setTimeout(() => {
+      if (!hasEverConnected && triggerShutdown) {
+        triggerShutdown();
+      }
+    }, 60000);
+    startupWatchdogTimer.unref();
+  }
+
+  app.get('/api/session/stream', (req, res) => {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders?.();
+    res.write(': connected\n\n');
+
+    activeSessions += 1;
+    hasEverConnected = true;
+
+    if (startupWatchdogTimer) {
+      clearTimeout(startupWatchdogTimer);
+      startupWatchdogTimer = null;
+    }
+    if (idleShutdownTimer) {
+      clearTimeout(idleShutdownTimer);
+      idleShutdownTimer = null;
+    }
+
+    const heartbeat = setInterval(() => {
+      if (!res.writableEnded) {
+        res.write(': ping\n\n');
+      }
+    }, 20000);
+    heartbeat.unref();
+
+    req.on('close', () => {
+      clearInterval(heartbeat);
+      activeSessions = Math.max(0, activeSessions - 1);
+      if (autoExitOnWindowClose && hasEverConnected && activeSessions === 0) {
+        if (idleShutdownTimer) clearTimeout(idleShutdownTimer);
+        idleShutdownTimer = setTimeout(() => {
+          if (activeSessions === 0 && triggerShutdown) {
+            triggerShutdown();
+          }
+        }, 3500);
+        idleShutdownTimer.unref();
+      }
+    });
   });
 
   app.use('/api', createApiRouter());
@@ -49,13 +106,19 @@ async function startServer() {
     console.log(`Stewardship Ledger running at http://localhost:${PORT}`);
   });
 
+  let shuttingDown = false;
   const gracefulShutdown = () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    if (idleShutdownTimer) clearTimeout(idleShutdownTimer);
+    if (startupWatchdogTimer) clearTimeout(startupWatchdogTimer);
     dbManager.closeDatabase();
     server.close(() => {
       process.exit(0);
     });
     setTimeout(() => process.exit(0), 2000).unref();
   };
+  triggerShutdown = gracefulShutdown;
 
   process.on('SIGINT', gracefulShutdown);
   process.on('SIGTERM', gracefulShutdown);

@@ -15,31 +15,23 @@ A simple, easy-to-read church offering counting, donor address tracking, and IRS
 
 ## Easy Installation on Linux Mint & Ubuntu
 
-1. Clone this repository:
+## Easy Installation on Linux Mint & Ubuntu
+
+1. Clone and install:
    ```bash
-   git clone <your-repo-url> stewardship-ledger
-   cd stewardship-ledger
-   ```
-2. Run the installer:
-   ```bash
-   chmod +x install.sh
-   ./install.sh
-   ```
-3. Open **Stewardship Ledger** from your **Applications → Office** menu (or double-click the Desktop shortcut).
+   git clone https://github.com/FrugalSteward/Stewardship-Ledger.git stewardship-ledger && cd stewardship-ledger && chmod +x install.sh && ./install.sh
+   
+2. Open **Stewardship Ledger** from your **Applications → Office** menu (or double-click the Desktop shortcut).
 
 ## Easy Installation on macOS
 
-1. Ensure Node.js 18+ (or Homebrew) is installed, then clone this repository:
+## Easy Installation on macOS
+
+1. Ensure Node.js 18+ (or Homebrew) is installed, then clone and install:
    ```bash
-   git clone <your-repo-url> stewardship-ledger
-   cd stewardship-ledger
-   ```
-2. Run the Mac installer (or `./install.sh`):
-   ```bash
-   chmod +x install-mac.sh
-   ./install-mac.sh
-   ```
-3. Open **Stewardship Ledger** from **Applications** or Spotlight (`Cmd + Space`). If Chrome, Brave, or Edge is installed, it opens in a dedicated app window; otherwise it opens in **Safari** with a companion quit dialog to cleanly release your database lock when you finish.
+   git clone https://github.com/FrugalSteward/Stewardship-Ledger.git stewardship-ledger && cd stewardship-ledger && chmod +x install-mac.sh && ./install-mac.sh
+   
+2. Open **Stewardship Ledger** from **Applications** or Spotlight (`Cmd + Space`). If Chrome, Brave, or Edge is installed, it opens in a dedicated app window; otherwise it opens in **Safari** with a companion quit dialog to cleanly release your database lock when you finish.
 
 ## Updating Later via Git
 

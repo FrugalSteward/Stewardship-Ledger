@@ -1,17 +1,37 @@
 import 'dotenv/config';
-import express from 'express';
+import express, { type Express } from 'express';
 import fs from 'fs';
+import type { Server } from 'http';
 import path from 'path';
-import { createServer as createViteServer } from 'vite';
 import { dbManager } from './src/server/dbManager.ts';
 import { createApiRouter } from './src/server/routes.ts';
 
-const PORT = Number(process.env.PORT || 3000);
-const HOST = process.env.HOST || '0.0.0.0';
-const isProd = process.env.NODE_ENV === 'production';
-const autoExitOnWindowClose = process.env.STEWARDSHIP_AUTO_EXIT === '1';
+export interface StartServerOptions {
+  port?: number;
+  host?: string;
+  isProd?: boolean;
+  distDir?: string;
+  autoExitOnWindowClose?: boolean;
+}
 
-async function startServer() {
+export interface StartedServer {
+  app: Express;
+  server: Server;
+  port: number;
+  shutdown: () => Promise<void>;
+}
+
+export async function startServer(options: StartServerOptions = {}): Promise<StartedServer> {
+  const port = options.port ?? Number(process.env.PORT || 3000);
+  const host = options.host ?? (process.env.HOST || '0.0.0.0');
+  const isProd = options.isProd ?? (process.env.NODE_ENV === 'production');
+  const distDir =
+    options.distDir ||
+    process.env.STEWARDSHIP_DIST_DIR ||
+    path.resolve(process.cwd(), 'dist');
+  const autoExitOnWindowClose =
+    options.autoExitOnWindowClose ?? process.env.STEWARDSHIP_AUTO_EXIT === '1';
+
   const app = express();
 
   app.use((_req, res, next) => {
@@ -29,12 +49,12 @@ async function startServer() {
   let hasEverConnected = false;
   let idleShutdownTimer: ReturnType<typeof setTimeout> | null = null;
   let startupWatchdogTimer: ReturnType<typeof setTimeout> | null = null;
-  let triggerShutdown: (() => void) | null = null;
+  let triggerShutdown: (() => Promise<void>) | null = null;
 
   if (autoExitOnWindowClose) {
     startupWatchdogTimer = setTimeout(() => {
       if (!hasEverConnected && triggerShutdown) {
-        triggerShutdown();
+        void triggerShutdown().then(() => process.exit(0));
       }
     }, 60000);
     startupWatchdogTimer.unref();
@@ -73,7 +93,7 @@ async function startServer() {
         if (idleShutdownTimer) clearTimeout(idleShutdownTimer);
         idleShutdownTimer = setTimeout(() => {
           if (activeSessions === 0 && triggerShutdown) {
-            triggerShutdown();
+            void triggerShutdown().then(() => process.exit(0));
           }
         }, 3500);
         idleShutdownTimer.unref();
@@ -83,14 +103,16 @@ async function startServer() {
 
   app.use('/api', createApiRouter());
 
+  let viteServer: { middlewares: express.RequestHandler; close: () => Promise<void> } | null = null;
+
   if (!isProd) {
-    const vite = await createViteServer({
+    const { createServer: createViteServer } = await import('vite');
+    viteServer = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
     });
-    app.use(vite.middlewares);
+    app.use(viteServer.middlewares);
   } else {
-    const distDir = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distDir));
     app.get('/{*splat}', (_req, res) => {
       const indexFile = path.join(distDir, 'index.html');
@@ -102,33 +124,75 @@ async function startServer() {
     });
   }
 
-  const server = app.listen(PORT, HOST, () => {
-    console.log(`Stewardship Ledger running at http://localhost:${PORT}`);
+  const server = await new Promise<Server>((resolve, reject) => {
+    const srv = app.listen(port, host, () => {
+      console.log(`Stewardship Ledger running at http://${host}:${port}`);
+      resolve(srv);
+    });
+    srv.once('error', reject);
   });
+
+  const address = server.address();
+  const actualPort = typeof address === 'object' && address ? address.port : port;
 
   let shuttingDown = false;
-  const gracefulShutdown = () => {
-    if (shuttingDown) return;
-    shuttingDown = true;
-    if (idleShutdownTimer) clearTimeout(idleShutdownTimer);
-    if (startupWatchdogTimer) clearTimeout(startupWatchdogTimer);
-    dbManager.closeDatabase();
-    server.close(() => {
-      process.exit(0);
-    });
-    setTimeout(() => process.exit(0), 2000).unref();
-  };
-  triggerShutdown = gracefulShutdown;
+  let shutdownPromise: Promise<void> | null = null;
 
-  process.on('SIGINT', gracefulShutdown);
-  process.on('SIGTERM', gracefulShutdown);
-  process.on('exit', () => {
-    dbManager.closeDatabase();
-  });
+  const shutdown = () => {
+    if (shutdownPromise) return shutdownPromise;
+    shuttingDown = true;
+    shutdownPromise = (async () => {
+      if (idleShutdownTimer) {
+        clearTimeout(idleShutdownTimer);
+        idleShutdownTimer = null;
+      }
+      if (startupWatchdogTimer) {
+        clearTimeout(startupWatchdogTimer);
+        startupWatchdogTimer = null;
+      }
+      dbManager.closeDatabase();
+      if (viteServer) {
+        try {
+          await viteServer.close();
+        } catch {
+          // Ignore vite close errors on shutdown
+        }
+      }
+      await new Promise<void>((resolve) => {
+        const timeout = setTimeout(resolve, 1500);
+        timeout.unref();
+        server.close(() => {
+          clearTimeout(timeout);
+          resolve();
+        });
+        server.closeAllConnections?.();
+      });
+    })();
+    return shutdownPromise;
+  };
+  triggerShutdown = shutdown;
+
+  if (!shuttingDown) {
+    process.on('exit', () => {
+      dbManager.closeDatabase();
+    });
+  }
+
+  return { app, server, port: actualPort, shutdown };
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start Stewardship Ledger:', err);
-  dbManager.closeDatabase();
-  process.exit(1);
-});
+if (process.env.STEWARDSHIP_EMBEDDED !== '1') {
+  startServer()
+    .then(({ shutdown }) => {
+      const handleSignal = () => {
+        void shutdown().then(() => process.exit(0));
+      };
+      process.on('SIGINT', handleSignal);
+      process.on('SIGTERM', handleSignal);
+    })
+    .catch((err) => {
+      console.error('Failed to start Stewardship Ledger:', err);
+      dbManager.closeDatabase();
+      process.exit(1);
+    });
+}

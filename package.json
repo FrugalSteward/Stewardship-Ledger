@@ -1,14 +1,24 @@
 {
-  "name": "react-example",
+  "name": "stewardship-ledger",
+  "productName": "Stewardship Ledger",
+  "description": "Local church offering counting, donor tracking, and IRS Publication 1771 statement generator.",
+  "author": "Stewardship Ledger",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
+  "main": "electron/main.cjs",
   "scripts": {
     "dev": "tsx server.ts",
     "start": "NODE_ENV=production tsx server.ts",
-    "build": "vite build",
+    "build:client": "vite build",
+    "build:server": "esbuild server.ts --bundle --platform=node --format=cjs --outfile=dist-server/server.cjs --external:better-sqlite3 --external:express --external:pdfkit --external:dotenv --external:zod --external:vite",
+    "build": "npm run build:client && npm run build:server",
     "preview": "vite preview",
-    "clean": "rm -rf dist server.js",
+    "electron:dev": "npm run build:server && NODE_ENV=development electron .",
+    "postinstall": "electron-builder install-app-deps",
+    "dist:linux": "npm run build && electron-builder --linux deb AppImage",
+    "dist:mac": "npm run build && electron-builder --mac dmg",
+    "clean": "rm -rf dist dist-server release server.js",
     "lint": "tsc --noEmit"
   },
   "dependencies": {
@@ -29,14 +39,63 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@electron/rebuild": "^4.2.1",
+    "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
+    "electron": "^45.6.0",
+    "electron-builder": "^26.18.0",
     "esbuild": "^0.25.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
-    "typescript": "^7.0.2",
-    "@types/express": "^4.17.21"
+    "typescript": "^7.0.2"
+  },
+  "build": {
+    "appId": "org.stewardshipledger.app",
+    "productName": "Stewardship Ledger",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "electron/**/*",
+      "dist/**/*",
+      "dist-server/**/*",
+      "assets/**/*",
+      "server.ts",
+      "src/server/**/*",
+      "src/shared/**/*",
+      "package.json",
+      "!node_modules/.cache"
+    ],
+    "asarUnpack": [
+      "node_modules/better-sqlite3/**"
+    ],
+    "mac": {
+      "category": "public.app-category.finance",
+      "icon": "assets/stewardship-ledger.png",
+      "target": [
+        "dmg"
+      ]
+    },
+    "dmg": {
+      "title": "Stewardship Ledger"
+    },
+    "linux": {
+      "category": "Office",
+      "icon": "assets/stewardship-ledger.png",
+      "target": [
+        "deb",
+        "AppImage"
+      ],
+      "desktop": {
+        "entry": {
+          "Name": "Stewardship Ledger",
+          "Comment": "Count weekly offerings, manage donors, and export IRS-compliant year-end statements",
+          "Categories": "Office;Finance;"
+        }
+      }
+    }
   }
 }
